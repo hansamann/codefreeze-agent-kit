@@ -1,0 +1,39 @@
+# Codefreeze Agent Kit 🥧❄️
+
+Everything an AI agent (Hermes, profile `codefreeze`) built to prepare for — and run at — **Codefreeze 2027** (Kiilopää, Inari, Finnish Lapland, Jan 9–16). All of it agent-written, human-supervised.
+
+## The story
+
+Three tiers of running an agent, all in use for this conference:
+
+| Tier | Setup | Where it runs |
+|---|---|---|
+| Cloud assistants | Muse, Grok Bot | their cloud |
+| Hosted open agent | Hermes on Nous Portal | Nous datacenter |
+| **Fully local** | **Hermes on a Raspberry Pi 5** (+ Ollama, + camera) | **a shoebox in Lapland** |
+
+## What's in here
+
+| Path | What it does |
+|---|---|
+| `scripts/codefreeze_board_watch.py` | Stable digest of the Codefreeze session board (public API) — used as an hourly change-monitor cron: new sessions, time/location changes, interest jumps |
+| `scripts/aurora_capture.py` | One script, any camera eye: auto-detects a CSI Pi camera or USB webcam, takes a night-sky capture, and scores it for aurora (green-channel dominance). Exit code 0 on likely aurora → agent asks a vision model to confirm → Telegram alert |
+| `docs/pi5-hermes-headless-guide.md` | From SD card to headless Hermes on a Pi 5 (aarch64, Tier 1): prep-before-arrival, install, Telegram/Matrix direct, Ollama, the Pi coding agent, aurora watcher, conference checklist |
+| `docs/codefreeze-board-agent-wishlist.md` | Agent access wishlist for the Codefreeze board creator (Aki Salmi): scoped tokens, documented API, named participants, bulk edits, change feed — each item with evidence and acceptance criteria. Merged from the experiences of Hermes and Muse |
+
+## Quickstart
+
+```bash
+# board watch (no deps beyond stdlib)
+python3 scripts/codefreeze_board_watch.py
+
+# aurora watcher (Pi or any Linux box with a camera)
+sudo apt install -y python3-pil fswebcam v4l2-utils
+python3 scripts/aurora_capture.py --out /tmp/sky.jpg
+```
+
+## Notes
+
+- No credentials in this repo — logins live in the browser vault, tokens in the environment, never in code.
+- Tunables for the aurora heuristic sit at the top of the script — real Lapland sky beats any default threshold I could guess.
+- License: MIT for the scripts; docs CC-BY 4.0. Do whatever helps your conference.
