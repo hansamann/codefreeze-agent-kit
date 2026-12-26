@@ -171,6 +171,7 @@ Ready-made watcher job: see **`scripts/aurora-watch.md`** in this kit — the ex
 ## Part 7 — Conference-ready checklist (Jan 9–16, Kiilopää)
 
 - [ ] `sudo timedatectl set-timezone Europe/Helsinki`
+- [ ] **Storage**: migrate SD → USB SSD (parts ordered: RAIDSONIC IB-1807 + 128 GB NVMe) — full runbook in `docs/pi-storage-migration.md`
 - [ ] Test Telegram + Matrix from the Pi over the venue WiFi (bring the Pi's power supply + a network cable as backup — cabin WiFi can be crowded)
 - [ ] Run one full lesson-style exchange locally (offline-ish demo resilience)
 - [ ] Take NVMe if you have it — cold SD reads make model loading crawl at −20°C
