@@ -162,6 +162,10 @@ python3 aurora_capture.py --out /home/pi/aurora/sky.jpg
 
 **Practicalities**: point north; lens close to the glass (kills reflections); on very cold nights watch for window frost; faint arcs are CSI-module territory, bright displays show even on a webcam.
 
+**Webcam first, CSI later.** If the 22→15 pin cable hasn't arrived yet (or ever), run the exact same script with any USB webcam: it detects the V4L2 device automatically and forces manual exposure where the cam allows it. Same pipeline — capture → score → verdict → alert — just weaker night eyes: a webcam reliably sees *strong* displays (Kp 4+), while faint green arcs need the CSI sensor's multi-second exposures. Upgrading is literally "plug the other camera in": no code change. The two-tier design makes the sensor a swappable part, which is also a decent on-stage line ("same agent, same code, better eye").
+
+Ready-made watcher job: see **`scripts/aurora-watch.md`** in this kit — the exact cron prompt, schedule and delivery, copy-paste ready.
+
 ---
 
 ## Part 7 — Conference-ready checklist (Jan 9–16, Kiilopää)
