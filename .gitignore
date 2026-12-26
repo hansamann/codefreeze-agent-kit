@@ -1,0 +1,9 @@
+# Python bytecode from running the scripts in place
+__pycache__/
+*.py[cod]
+
+# Fetched test photographs + their attribution file (see scripts/fetch_test_frames.sh)
+aurora-test/
+
+# Captures and logs
+*.log
