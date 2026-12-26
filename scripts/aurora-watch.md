@@ -72,8 +72,13 @@ green happened".
 
 ```bash
 python3 scripts/aurora_selftest.py                                   # synthetic only
-python3 scripts/aurora_selftest.py --dir ~/aurora-test/frames        # + real photos
+./scripts/fetch_test_frames.sh --dir ~/aurora-test/frames --test     # + real photos
 ```
+
+The real photographs are not committed to this repo — each keeps its own
+licence, so `fetch_test_frames.sh` downloads them from Wikimedia Commons (1280
+px) and writes `ATTRIBUTION.md` beside them. `--test` runs the suite right
+after downloading; add `--force` to refresh existing frames.
 
 Eight synthetic skies (clear dark, faint arc, modest and strong aurora, moonlit
 cloud, snow-lit sky, sodium lamp glow, sensor noise) plus any real photographs
