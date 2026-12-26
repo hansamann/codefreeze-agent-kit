@@ -47,16 +47,57 @@ log-grep alert can double-fire (grep sees the whole file, not just the latest li
 and there is no cloud/noise rejection — expect false positives on moonlit nights.
 That is exactly the work tier 2 does for you in Option A.
 
+## Cross-check with space weather (tier 1.5)
+
+The camera can be fooled by a lamp, a lens flare or a green LED. Space weather
+cannot see your sky, but it cannot be fooled either — so gate the alert on both:
+
+```bash
+python3 scripts/aurora_spaceweather.py            # Kiilopää, human-readable
+python3 scripts/aurora_spaceweather.py --json     # exit 0 = plausible, 1 = no
+```
+
+It reads NOAA SWPC's Kp forecast and the OVATION aurora-probability grid at the
+venue's coordinates (68.42 N, 27.41 E) — no key, no account. Alert only when
+the camera fires **and** this exits 0; when the camera sees something and space
+weather says the oval is nowhere near Lapland, it is a lamp, not an aurora.
+
+Caveat that matters: at 68 N the oval covers the site most nights, so this gate
+rarely vetoes on the trip. Its real value is the opposite direction — telling
+you a *quiet* night is genuinely quiet instead of a camera failure, and giving
+the alert a Kp number so the message reads "Kp 5.3" rather than "something
+green happened".
+
+## Proving the detector still works
+
+```bash
+python3 scripts/aurora_selftest.py                                   # synthetic only
+python3 scripts/aurora_selftest.py --dir ~/aurora-test/frames        # + real photos
+```
+
+Eight synthetic skies (clear dark, faint arc, modest and strong aurora, moonlit
+cloud, snow-lit sky, sodium lamp glow, sensor noise) plus any real photographs
+whose names start `aurora-` (must fire) or `noaurora-` (must stay quiet). Run it
+after any edit to the scoring code, and once on the trip against real frames.
+
 ## Tuning after the first nights
 
-`aurora_capture.py` keeps its thresholds at the top of the file:
+`aurora_capture.py` keeps its thresholds at the top of the file. Scoring is by
+per-pixel **chroma percentile**, not channel means: `green_p95` is p95 of
+`G - max(R,B)` and `magenta_p95` is p95 of `min(R,B) - G`, and the larger of the
+two is `chroma`. Means were abandoned because they miss patchy aurora and can
+never see magenta displays at all (3 of 5 real frames tested had negative
+green excess).
 
 | Constant | Default | Raise it if | Lower it if |
 |---|---|---|---|
-| `GREEN_RATIO_MIN` | 1.25 | you get alerts on plain night sky (noise) | faint auroras are being missed |
-| `BRIGHT_MIN` | 6.0 | too many "dark" verdicts on real aurora | the script never leaves "dark" |
-| `MOONLIT_MAX` | 60.0 | moonlit clouds keep landing in "too_bright" | bright auroras are rejected |
+| `CHROMA_STRONG` | 25 | lamp/sensor colour keeps firing `aurora` | real displays log as `dark`/`too_bright` |
+| `CHROMA_WEAK` | 5 | `dark_green` fires on empty starry sky | faint arcs never reach the vision check |
+| `BRIGHT_MIN` | 6.0 | dim aurora is labelled `dark_green` instead of `aurora` | a lit room reads as `aurora` |
+| `MOONLIT_MAX` | 60.0 | moonlit cloud lands in `aurora` | bright displays get rejected as `too_bright` |
 | `SKY_FRACTION` | 0.66 | trees/buildings fill the top of the frame | horizon glow matters in your window |
 
-Log the JSON nightly for a week, then set thresholds from what you actually saw —
-no default survives contact with a real sky.
+The defaults were calibrated on 8 synthetic frames and 5 real aurora photographs
+(15/15 in the selftest as shipped). Photographs are tone-mapped and your camera
+frame is not, so treat them as a starting point, not a calibration — log the JSON
+nightly for a week and set thresholds from what you actually saw.

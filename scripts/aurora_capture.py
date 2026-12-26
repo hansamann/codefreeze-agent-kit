@@ -36,9 +36,12 @@ USB_FPS          = 5           # low frame rate frees up exposure headroom
 WARMUP_FRAMES    = 12          # discard N frames so auto-exposure settles
 WIDTH, HEIGHT    = 1280, 720   # plenty for detection, fast to analyze
 SKY_FRACTION     = 0.66        # analyze top 2/3 of frame (above horizon/roof)
-GREEN_RATIO_MIN  = 1.25        # G channel must exceed max(R,B) by this factor
-BRIGHT_MIN       = 6.0         # mean sky luminance floor (0-255) — dark sky ≈ 2-4
+CHROMA_STRONG    = 25          # p95 colour excess that means "aurora is here"
+CHROMA_WEAK      = 5           # faint colour worth a human/vision second look
+BRIGHT_MIN       = 6.0         # median luminance below this is an unlit frame
 MOONLIT_MAX      = 60.0        # above this, sky is moonlit/clouded, not aurora-dark
+# GREEN_RATIO_MIN is gone: channel means are reported as green_ratio for
+# readability but no longer drive the verdict (see analyze()).
 # ---------------------------------------------------------------------------
 
 def detect_camera():
@@ -185,50 +188,85 @@ def capture_usb(device, out_path):
             except Exception:
                 pass
 
-def _sky_means(path):
-    """Mean R,G,B of the sky region — PIL if available, else ffmpeg.
+def _sky_pixels(path):
+    """List of (r, g, b) for the sky region, downsampled to a 160x90 grid.
 
-    Pillow is an optional dependency (python3-pil) and is absent on a stock
-    Pi image, so fall back to the ffmpeg the capture path already requires:
-    crop the sky region, downscale, read raw rgb24, average in Python.
-    Same numbers, no extra package.
+    Uses ffmpeg (already required for USB capture); Pillow is only a fallback
+    because it is absent from stock Pi images.
     """
-    try:
-        from PIL import Image
-        img = Image.open(path).convert("RGB")
-        w, h = img.size
-        sky = img.crop((0, 0, w, int(h * SKY_FRACTION)))
-        px = list(sky.resize((160, 90)).getdata())
-        n = len(px)
-        return (sum(p[0] for p in px) / n,
-                sum(p[1] for p in px) / n,
-                sum(p[2] for p in px) / n)
-    except ImportError:
-        pass
     cmd = ["ffmpeg", "-v", "error", "-i", str(path),
            "-vf", f"crop=iw:trunc(ih*{SKY_FRACTION}):0:0,scale=160:90",
            "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
-    raw = subprocess.run(cmd, capture_output=True, check=True, timeout=30).stdout
-    n = len(raw) // 3
-    if n == 0:
-        raise RuntimeError("could not read frame for analysis")
-    return (sum(raw[0::3]) / n, sum(raw[1::3]) / n, sum(raw[2::3]) / n)
+    try:
+        raw = subprocess.run(cmd, capture_output=True, check=True, timeout=30).stdout
+        if raw:
+            return list(zip(raw[0::3], raw[1::3], raw[2::3]))
+    except FileNotFoundError:
+        pass
+    from PIL import Image
+    img = Image.open(path).convert("RGB")
+    w, h = img.size
+    sky = img.crop((0, 0, w, int(h * SKY_FRACTION)))
+    return list(sky.resize((160, 90)).getdata())
+
+def _pct(values, q):
+    s = sorted(values)
+    return s[min(len(s) - 1, int(q * len(s)))]
 
 def analyze(path):
-    """Green-dominance heuristic on the sky region."""
-    r, g, b = _sky_means(path)
-    lum = 0.299 * r + 0.587 * g + 0.114 * b
-    green_ratio = g / max(r, b, 1.0)
-    if lum > MOONLIT_MAX:
+    """Chroma-percentile aurora scoring on the sky region.
+
+    Channel means were the original approach and they fail on real
+    photographs, for two reasons measured against 5 real aurora frames:
+
+    1. Aurora is patchy. Averaging the whole sky dilutes a green arc covering
+       15% of the frame, so a real display reads as neutral.
+    2. Not every aurora is green. Three of the five real frames were
+       magenta/red, where green excess is NEGATIVE (-38 to -69) and the old
+       rule could never fire no matter where the threshold was set.
+
+    So score with per-pixel high percentiles instead: p95 of "green excess"
+    (G - max(R,B)) and p95 of "magenta excess" (min(R,B) - G). The stronger
+    of the two is the frame's chroma. Magenta excess is what separates an
+    aurora from a sodium lamp glow: lamp light has R and G high with B low,
+    so min(R,B) - G stays negative, while pink aurora lifts both R and B.
+
+    Median brightness only picks between aurora, dark_green and too_bright —
+    chroma decides whether any coloured signal exists at all, so a bright
+    display is no longer thrown away as "moonlit".
+    """
+    px = _sky_pixels(path)
+    n = len(px)
+    if n == 0:
+        raise RuntimeError("could not read frame for analysis")
+    r = sum(p[0] for p in px) / n
+    g = sum(p[1] for p in px) / n
+    b = sum(p[2] for p in px) / n
+    lum_px = [0.299 * p[0] + 0.587 * p[1] + 0.114 * p[2] for p in px]
+    gx = [p[1] - max(p[0], p[2]) for p in px]
+    mx = [min(p[0], p[2]) - p[1] for p in px]
+
+    lum_p50 = _pct(lum_px, 0.50)
+    gx95 = _pct(gx, 0.95)
+    mx95 = _pct(mx, 0.95)
+    chroma = max(gx95, mx95)
+
+    if chroma >= CHROMA_STRONG:
+        # coloured signal is genuinely present; brightness only says how
+        # confident we are, so a bright display stays "aurora"
+        verdict = "aurora" if lum_p50 >= BRIGHT_MIN else "dark_green"
+    elif chroma >= CHROMA_WEAK and lum_p50 < BRIGHT_MIN:
+        verdict = "dark_green"        # faint coloured signal — tier 2 decides
+    elif lum_p50 > MOONLIT_MAX:
         verdict = "too_bright"        # moonlit clouds / light pollution
-    elif lum >= BRIGHT_MIN and green_ratio >= GREEN_RATIO_MIN:
-        verdict = "aurora"           # bright enough AND green-dominant
-    elif green_ratio >= GREEN_RATIO_MIN and lum < BRIGHT_MIN:
-        verdict = "dark_green"       # maybe faint aurora — let tier 2 decide
     else:
         verdict = "dark"
+
     return {"mean_r": round(r, 1), "mean_g": round(g, 1), "mean_b": round(b, 1),
-            "luminance": round(lum, 1), "green_ratio": round(green_ratio, 2),
+            "luminance": round(0.299 * r + 0.587 * g + 0.114 * b, 1),
+            "green_ratio": round(g / max(r, b, 1.0), 2),
+            "lum_p50": round(lum_p50, 1),
+            "green_p95": gx95, "magenta_p95": mx95, "chroma": chroma,
             "verdict": verdict}
 
 def main():

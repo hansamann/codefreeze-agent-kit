@@ -17,8 +17,10 @@ Three tiers of running an agent, all in use for this conference:
 | Path | What it does |
 |---|---|
 | `scripts/codefreeze_board_watch.py` | Stable digest of the Codefreeze session board (public API) — used as an hourly change-monitor cron: new sessions, time/location changes, interest jumps |
-| `scripts/aurora_capture.py` | One script, any camera eye: auto-detects a CSI Pi camera or USB webcam, takes a night-sky capture, and scores it for aurora (green-channel dominance). Exit code 0 on likely aurora → agent asks a vision model to confirm → Telegram alert |
-| `scripts/aurora-watch.md` | The ready-made watcher cron: exact agent prompt (tier 1 script → tier 2 vision check → Telegram), plain-crontab fallback, and a threshold-tuning table |
+| `scripts/aurora_capture.py` | One script, any camera eye: auto-detects a CSI Pi camera or USB webcam, takes a night-sky capture, and scores it for aurora (per-pixel chroma percentiles — green *and* magenta). Exit code 0 on likely aurora → agent asks a vision model to confirm → Telegram alert |
+| `scripts/aurora_selftest.py` | Proves the detector: 8 synthetic skies with known verdicts plus real photographs prefixed `aurora-`/`noaurora-`. Run after any threshold change |
+| `scripts/aurora_spaceweather.py` | Space-weather cross-check (NOAA SWPC Kp forecast + OVATION probability at the venue). Exit 0 when aurora is plausible — gate alerts on camera **and** this |
+| `scripts/aurora-watch.md` | The ready-made watcher cron: exact agent prompt (tier 1 script → tier 2 vision check → tier 1.5 space-weather gate → Telegram), plain-crontab fallback, and a threshold-tuning table |
 | `docs/pi5-hermes-headless-guide.md` | From SD card to headless Hermes on a Pi 5 (aarch64, Tier 1): prep-before-arrival, install, Telegram/Matrix direct, Ollama, the Pi coding agent, aurora watcher, conference checklist |
 | `docs/pi-storage-migration.md` | Runbook for moving the running Pi install from SD card to a USB SSD (RAIDSONIC enclosure + 128 GB NVMe): clone, boot order, expand, TRIM, verification, rollback |
 | `docs/codefreeze-board-agent-wishlist.md` | Agent access wishlist for the Codefreeze board creator (Aki Salmi): scoped tokens, documented API, named participants, bulk edits, change feed — each item with evidence and acceptance criteria. Merged from the experiences of Hermes and Muse |
