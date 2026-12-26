@@ -20,9 +20,11 @@ CSI cams need rpicam-still (preinstalled on Raspberry Pi OS).
 """
 
 import json
+import re
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -30,6 +32,8 @@ from pathlib import Path
 CSI_SHUTTER_US   = 3_000_000   # 3 s exposure for CSI modules (aurora is dim)
 CSI_GAIN         = 8           # analog gain — raise for darker skies
 USB_EXPOSURE_MAX = True        # try to force max manual exposure on webcams
+USB_FPS          = 5           # low frame rate frees up exposure headroom
+WARMUP_FRAMES    = 12          # discard N frames so auto-exposure settles
 WIDTH, HEIGHT    = 1280, 720   # plenty for detection, fast to analyze
 SKY_FRACTION     = 0.66        # analyze top 2/3 of frame (above horizon/roof)
 GREEN_RATIO_MIN  = 1.25        # G channel must exceed max(R,B) by this factor
@@ -44,17 +48,22 @@ def detect_camera():
             try:
                 out = subprocess.run([tool, "--list-cameras"],
                                      capture_output=True, text=True, timeout=10)
-                if out.stdout.strip():
+                # A real camera row looks like "0 : imx477 [4056x3040]".
+                # With no module attached the tool still exits 0 and prints
+                # "No cameras available!" — a bare non-empty check is wrong.
+                if re.search(r"^\s*\d+\s*:", out.stdout or "", re.M):
                     return ("csi", tool)
             except Exception:
                 pass
     # CSI absent → look for V4L2 devices (USB webcams). CSI cams never
-    # appear as /dev/video*, so a hit here is genuinely USB.
+    # appear as /dev/video*, so a hit here is genuinely USB. On a Pi the
+    # platform ISP/codec nodes (pispbe, rpi-hevc-dec) also enumerate
+    # formats, so keep only nodes whose driver is uvcvideo.
     for d in sorted(Path("/dev").glob("video*")):
         try:
-            out = subprocess.run(["v4l2-ctl", f"-d {d}", "--list-formats"],
-                                 capture_output=True, text=True, timeout=5)
-            if out.stdout and "Pixel Format" in (out.stdout + (out.stderr or "")):
+            info = subprocess.run(["v4l2-ctl", "-d", str(d), "--info"],
+                                  capture_output=True, text=True, timeout=5)
+            if "uvcvideo" in (info.stdout or ""):
                 return ("usb", str(d))
         except Exception:
             continue
@@ -69,44 +78,145 @@ def capture_csi(tool, out_path):
            "-n", "-o", str(out_path)]
     subprocess.run(cmd, check=True, capture_output=True, timeout=30)
 
+def _v4l2_controls(device):
+    """{'name': (min, max, value)} for the device's controls."""
+    try:
+        out = subprocess.run(["v4l2-ctl", "-d", device, "--list-ctrls"],
+                             capture_output=True, text=True, timeout=5).stdout
+    except Exception:
+        return {}
+    ctrls = {}
+    # Menu controls (auto_exposure) omit the step= field that int controls
+    # carry, so step must be optional or the single most important control
+    # for night capture is silently skipped.
+    for m in re.finditer(r"^\s+([a-z0-9_]+)\s+0x[0-9a-f]+\s+\(\w+\)\s*:\s*"
+                         r"min=(-?\d+)\s+max=(-?\d+)(?:\s+step=\d+)?\s+"
+                         r"default=-?\d+\s+value=(-?\d+)", out, re.M):
+        ctrls[m.group(1)] = (int(m.group(2)), int(m.group(3)), int(m.group(4)))
+    return ctrls
+
+def _v4l2_fps(device):
+    try:
+        out = subprocess.run(["v4l2-ctl", "-d", device, "--get-parm"],
+                             capture_output=True, text=True, timeout=5).stdout
+        m = re.search(r"Frames per second: ([\d.]+)", out)
+        return m.group(1) if m else None
+    except Exception:
+        return None
+
 def capture_usb(device, out_path):
-    # Try to force manual, max exposure — many webcams allow this.
-    if USB_EXPOSURE_MAX and shutil.which("v4l2-ctl"):
-        try:
-            subprocess.run(["v4l2-ctl", f"-d {device}",
-                            "--set-ctrl=exposure_auto=1"],
+    # Force manual, max exposure where the camera exposes such controls.
+    # Control names differ between UVC drivers, so look them up instead of
+    # guessing: a wrong name is a silent no-op (v4l2-ctl prints
+    # "unknown control" and still exits 0).
+    restore = []
+    old_fps = None
+    ctrls = _v4l2_controls(device) if (USB_EXPOSURE_MAX and shutil.which("v4l2-ctl")) else {}
+    if ctrls:
+        # A UVC camera clamps exposure to the frame interval: at 30 fps a
+        # request for 0.2 s is silently applied as ~0.05 s. Dropping the
+        # frame rate first is what actually buys the night exposure
+        # (measured on a C930e, units of 100 µs: 30 fps → 500, 5 fps → 624).
+        old_fps = _v4l2_fps(device)
+        if USB_FPS:
+            subprocess.run(["v4l2-ctl", "-d", device, f"--set-parm={USB_FPS}"],
                            capture_output=True, timeout=5)
-            subprocess.run(["v4l2-ctl", f"-d {device}",
-                            "--set-ctrl=exposure_absolute=10000"],
+        auto = next((n for n in ("auto_exposure", "exposure_auto") if n in ctrls), None)
+        expo = next((n for n in ("exposure_time_absolute", "exposure_absolute") if n in ctrls), None)
+        if auto:
+            # 1 = manual on the new API, 1 = manual on the old one too
+            restore.append((auto, ctrls[auto][2]))
+            subprocess.run(["v4l2-ctl", "-d", device, f"--set-ctrl={auto}=1"],
                            capture_output=True, timeout=5)
-            subprocess.run(["v4l2-ctl", f"-d {device}",
-                            "--set-ctrl=gain=60"],
+        if expo:
+            subprocess.run(["v4l2-ctl", "-d", device,
+                            f"--set-ctrl={expo}={ctrls[expo][1]}"],
                            capture_output=True, timeout=5)
-        except Exception:
-            pass
-    if shutil.which("fswebcam"):
-        subprocess.run(["fswebcam", "-d", device, "-r", f"{WIDTH}x{HEIGHT}",
-                       "--no-banner", "--no-timestamp", str(out_path)],
-                      check=True, capture_output=True, timeout=20)
-    elif shutil.which("ffmpeg"):
-        subprocess.run(["ffmpeg", "-y", "-f", "v4l2",
-                       "-video_size", f"{WIDTH}x{HEIGHT}",
-                       "-i", device, "-frames:v", "1", str(out_path)],
-                      check=True, capture_output=True, timeout=20)
-    else:
-        raise RuntimeError("need fswebcam or ffmpeg for USB capture")
+        if "gain" in ctrls:
+            restore.append(("gain", ctrls["gain"][2]))
+            subprocess.run(["v4l2-ctl", "-d", device,
+                            f"--set-ctrl=gain={ctrls['gain'][1]}"],
+                           capture_output=True, timeout=5)
+    try:
+        if shutil.which("ffmpeg"):
+            # Discard warmup frames in ONE open: the first frame off a newly
+            # opened UVC device is black while auto-exposure settles, and a
+            # black frame scores as "dark" and kills the whole alarm.
+            warm = Path(tempfile.mkdtemp(prefix="aurora_warm_"))
+            try:
+                # -framerate must match the parm set above: opening at the
+                # default 30 fps silently restores the exposure clamp and
+                # the long exposure is lost again.
+                cmd = ["ffmpeg", "-y", "-loglevel", "error", "-f", "v4l2"]
+                if USB_FPS:
+                    cmd += ["-framerate", str(USB_FPS)]
+                cmd += ["-video_size", f"{WIDTH}x{HEIGHT}",
+                        "-i", device,
+                        "-frames:v", str(WARMUP_FRAMES),
+                        str(warm / "w%02d.jpg")]
+                subprocess.run(cmd, check=True, capture_output=True, timeout=60)
+                frames = sorted(warm.glob("w*.jpg"))
+                if frames:
+                    shutil.move(str(frames[-1]), str(out_path))
+                else:
+                    raise RuntimeError("ffmpeg produced no frames")
+            finally:
+                shutil.rmtree(warm, ignore_errors=True)
+        elif shutil.which("fswebcam"):
+            subprocess.run(["fswebcam", "-d", device, "-r", f"{WIDTH}x{HEIGHT}",
+                            "--no-banner", "--no-timestamp", "--skip", "10",
+                            str(out_path)],
+                           check=True, capture_output=True, timeout=20)
+        else:
+            raise RuntimeError("need ffmpeg or fswebcam for USB capture")
+    finally:
+        # never leave the camera in manual max-exposure / low-fps mode
+        if old_fps:
+            try:
+                subprocess.run(["v4l2-ctl", "-d", device, f"--set-parm={old_fps}"],
+                               capture_output=True, timeout=5)
+            except Exception:
+                pass
+        for name, value in restore:
+            try:
+                subprocess.run(["v4l2-ctl", "-d", device,
+                                f"--set-ctrl={name}={value}"],
+                               capture_output=True, timeout=5)
+            except Exception:
+                pass
+
+def _sky_means(path):
+    """Mean R,G,B of the sky region — PIL if available, else ffmpeg.
+
+    Pillow is an optional dependency (python3-pil) and is absent on a stock
+    Pi image, so fall back to the ffmpeg the capture path already requires:
+    crop the sky region, downscale, read raw rgb24, average in Python.
+    Same numbers, no extra package.
+    """
+    try:
+        from PIL import Image
+        img = Image.open(path).convert("RGB")
+        w, h = img.size
+        sky = img.crop((0, 0, w, int(h * SKY_FRACTION)))
+        px = list(sky.resize((160, 90)).getdata())
+        n = len(px)
+        return (sum(p[0] for p in px) / n,
+                sum(p[1] for p in px) / n,
+                sum(p[2] for p in px) / n)
+    except ImportError:
+        pass
+    cmd = ["ffmpeg", "-v", "error", "-i", str(path),
+           "-vf", f"crop=iw:trunc(ih*{SKY_FRACTION}):0:0,scale=160:90",
+           "-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+    raw = subprocess.run(cmd, capture_output=True, check=True, timeout=30).stdout
+    n = len(raw) // 3
+    if n == 0:
+        raise RuntimeError("could not read frame for analysis")
+    return (sum(raw[0::3]) / n, sum(raw[1::3]) / n, sum(raw[2::3]) / n)
 
 def analyze(path):
     """Green-dominance heuristic on the sky region."""
-    from PIL import Image
-    img = Image.open(path).convert("RGB")
-    w, h = img.size
-    sky = img.crop((0, 0, w, int(h * SKY_FRACTION)))
-    px = sky.resize((160, 90)).getdata()
-    n = len(px)
-    r = sum(p[0] for p in px) / n
-    g = sum(p[1] for p in px) / n
-    b = sum(p[2] for p in px) / n
+    r, g, b = _sky_means(path)
     lum = 0.299 * r + 0.587 * g + 0.114 * b
     green_ratio = g / max(r, b, 1.0)
     if lum > MOONLIT_MAX:
