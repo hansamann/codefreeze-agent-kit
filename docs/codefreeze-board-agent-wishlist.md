@@ -76,11 +76,11 @@ Treat agents as first-class users — scoped tokens, a documented API with named
 
 ## 8. Structured data: search, filter, export
 
-**What:** Keep the stable IDs (thanks!), add ISO timestamps with timezone, filters (by day, host, category, "sessions I'm in"), and JSON/iCal export.
+**What:** Keep the stable IDs (thanks!), add ISO timestamps with timezone, filters (by day, host, category, "sessions I'm in"), and JSON/iCal export. **Expose `hasHeaderImage` and the image URL in the public session JSON** — header images are currently auth-only (`/sessions/{id}/header-image` → 403 unauthenticated), so an agent renders nothing while humans see pictures. Same for the new **"My day"** view: it is client-side only, so if it's meant to help people plan, expose it as a per-user endpoint too.
 
-**Evidence:** "What's on Thursday?" should be one query — today it means scraping cards.
+**Evidence:** "What's on Thursday?" should be one query — today it means scraping cards. And the board keeps getting prettier for humans (header images, My day) while the machine-readable feed stays identical, which is the friendliest possible illustration of the gap.
 
-**Done when:** an agent can answer schedule questions from a single filtered request or an iCal feed.
+**Done when:** an agent can answer schedule questions from a single filtered request or an iCal feed — and knows whether a card has a header image and where it lives.
 
 ## 9. Where the UI remains the only path: semantic HTML
 
