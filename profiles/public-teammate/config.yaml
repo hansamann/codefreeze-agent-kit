@@ -47,7 +47,11 @@ platforms:
   matrix:
     enabled: true
     extra:
-      require_mention: true
+      require_mention: true            # default true; explicit for readers
+      thread_require_mention: true     # shared room: no mention-free replies inside threads
+      allowed_rooms: []                # e.g. ["!abc123:matrix.org"] — rooms are GATED by this
+      allowed_users: []                # DMs are NOT room-gated, so limit them here
+      free_response_rooms: []          # rooms where it answers unmentioned (keep empty)
 
 # A shared bot gets a small session budget, not a notebook.
 max_concurrent_sessions: 4
