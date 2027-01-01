@@ -59,6 +59,7 @@ Three tiers of running an agent, all in use for this conference:
 | `docs/aurora-pipeline.html` (+ `.png`) | The aurora detection pipeline as a diagram — visual companion to `scripts/aurora-watch.md` |
 | `docs/pi5-hermes-headless-guide.md` | From SD card to headless Hermes on a Pi 5 (aarch64, Tier 1): prep-before-arrival, install, Telegram/Matrix direct, Ollama, the Pi coding agent, aurora watcher, conference checklist |
 | `docs/pi-storage-migration.md` | Runbook for moving the running Pi install from SD card to a USB SSD (RAIDSONIC enclosure + 128 GB NVMe): clone, boot order, expand, TRIM, verification, rollback |
+| `docs/get-online-in-finland.md` | Day-1 connectivity runbook for the trip: room LAN port first (zero config, eth0 is DHCP autoconnect), else direct laptop⇄Pi cable + `ssh hansamann@codefreeze.local` to configure WiFi, else TV console via `nmtui`; captive-portal workaround and post-connect verification |
 | `docs/codefreeze-board-agent-wishlist.md` | Agent access wishlist for the Codefreeze board creator (Aki Salmi): scoped tokens, documented API, named participants, bulk edits, change feed — each item with evidence and acceptance criteria. Merged from the experiences of Hermes and Muse |
 
 ## Quickstart
