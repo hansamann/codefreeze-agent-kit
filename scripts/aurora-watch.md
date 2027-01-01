@@ -68,6 +68,44 @@ you a *quiet* night is genuinely quiet instead of a camera failure, and giving
 the alert a Kp number so the message reads "Kp 5.3" rather than "something
 green happened".
 
+## Working on the detector without spamming the room
+
+Threshold work does not need a single message posted. Three offline tools, and a
+dry run that logs instead of alerting:
+
+```bash
+# 1. Score saved frames against their filename ground truth (no camera, no alert)
+python3 scripts/aurora_capture.py --analyze-dir ~/aurora-test/frames
+python3 scripts/aurora_capture.py --analyze ~/aurora-dev/live.jpg     # one frame, JSON
+
+# 2. Sweep the thresholds in memory (metrics cached once per frame)
+python3 scripts/aurora_tune.py --report ~/aurora-dev/tune.md
+
+# 3. Summarise what a night actually looked like
+python3 scripts/aurora_log.py --near
+```
+
+The dry run is a second cron job that captures and scores on the same schedule but
+writes only to a log — `no_agent` (no LLM call, no vision, no delivery target),
+`deliver: local`:
+
+```bash
+~/.hermes/scripts/aurora_dryrun.sh          # what the job runs
+python3 scripts/aurora_capture.py --out ~/aurora-dev/live.jpg \
+        --log ~/aurora-dev/dryrun.jsonl
+```
+
+With the dry run armed you can pause the room-facing watcher (`cronjob_manage`
+→ pause) and lose nothing: every 10 minutes still lands in `dryrun.jsonl`, so
+the night's chroma/luminance history is there to set thresholds from. Resume the
+watcher when the numbers say the detector is behaving.
+
+Loop: collect nights → `aurora_log.py --near` → copy the frames worth keeping
+into the frames dir with an `aurora-`/`noaurora-` name → `aurora_tune.py` →
+edit the four constants → `aurora_selftest.py` → resume the watcher. The tuner
+prints false alerts and misses separately on purpose: a false alert costs a
+message in the room, a miss costs the display, and only you can price them.
+
 ## Proving the detector still works
 
 ```bash

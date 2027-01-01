@@ -269,10 +269,108 @@ def analyze(path):
             "green_p95": gx95, "magenta_p95": mx95, "chroma": chroma,
             "verdict": verdict}
 
+def ground_truth(name):
+    """Expected verdicts from a filename prefix; None when unlabeled.
+
+    Same convention as aurora_selftest.real_frames() so a directory of
+    frames scores identically in both tools (aurora-* must fire,
+    noaurora-* must stay quiet).
+    """
+    n = name.lower()
+    if n.startswith("aurora"):
+        return {"aurora", "dark_green"}
+    if n.startswith("noaurora"):
+        return {"dark", "too_bright"}
+    if n.startswith("dark"):
+        return {"dark"}
+    if n.startswith(("toobright", "bright")):
+        return {"too_bright"}
+    return None
+
+
+def _append_log(log_path, obj):
+    """One JSON line per run — the dry-run record, no delivery involved."""
+    path = Path(log_path).expanduser()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as fh:
+        fh.write(json.dumps(obj) + "\n")
+
+
+def analyze_dir(directory):
+    """Score every frame in a directory against its filename ground truth.
+
+    No camera, no network, no alerts — the offline way to work on the
+    detector. Exit 0 when every labeled frame matches, 1 otherwise.
+    """
+    frames = [p for p in sorted(Path(directory).expanduser().iterdir())
+              if p.suffix.lower() in (".jpg", ".jpeg", ".png")]
+    if not frames:
+        print(json.dumps({"error": f"no frames in {directory}"}))
+        return 2
+    fails = 0
+    print(f"{'frame':38} {'lum50':>6} {'chroma':>7}  {'verdict':<11} {'expected':<22} result")
+    print("-" * 100)
+    for p in frames:
+        r = analyze(str(p))
+        exp = ground_truth(p.name)
+        if exp is None:
+            ok = "no ground truth"
+        else:
+            ok = "PASS" if r["verdict"] in exp else "FAIL"
+            if ok == "FAIL":
+                fails += 1
+        print(f"{p.name[:37]:38} {r['lum_p50']:>6.1f} {r['chroma']:>7}  "
+              f"{r['verdict']:<11} {'/'.join(sorted(exp)) if exp else '-':<22} {ok}")
+    print("-" * 100)
+    print(f"{len(frames) - fails}/{len(frames)} as expected")
+    return 1 if fails else 0
+
+
 def main():
-    out = "/home/pi/aurora/sky.jpg"
-    if "--out" in sys.argv:
-        out = sys.argv[sys.argv.index("--out") + 1]
+    argv = list(sys.argv[1:])
+    log_path = None
+    if "--log" in argv:
+        i = argv.index("--log")
+        if i + 1 >= len(argv):
+            print(json.dumps({"error": "--log needs a file path"}))
+            return 2
+        log_path = argv[i + 1]
+        del argv[i:i + 2]
+
+    # Offline modes: score saved frames instead of capturing. This is how
+    # the detector gets worked on without arming the camera or any alert.
+    if "--analyze-dir" in argv:
+        i = argv.index("--analyze-dir")
+        if i + 1 >= len(argv):
+            print(json.dumps({"error": "--analyze-dir needs a directory"}))
+            return 2
+        return analyze_dir(argv[i + 1])
+
+    if "--analyze" in argv:
+        i = argv.index("--analyze")
+        paths = [p for p in argv[i + 1:] if not p.startswith("--")]
+        if not paths:
+            print(json.dumps({"error": "--analyze needs at least one frame path"}))
+            return 2
+        rc = 0
+        for p in paths:
+            try:
+                r = analyze(p)
+            except Exception as e:
+                print(json.dumps({"error": f"analyze failed: {e}", "image": p}))
+                return 3
+            entry = dict(r, image=str(Path(p).expanduser()),
+                         analyzed_at=time.strftime("%Y-%m-%dT%H:%M:%S%z"))
+            print(json.dumps(entry))
+            if log_path:
+                _append_log(log_path, entry)
+            if r["verdict"] not in ("aurora", "dark_green"):
+                rc = 1
+        return rc
+
+    out = str(Path.home() / "aurora" / "sky.jpg")
+    if "--out" in argv:
+        out = argv[argv.index("--out") + 1]
     Path(out).parent.mkdir(parents=True, exist_ok=True)
 
     kind, tool_or_dev = detect_camera()
@@ -291,6 +389,8 @@ def main():
     result = analyze(out)
     result.update({"camera": kind, "device": tool_or_dev, "image": out,
                    "captured_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+    if log_path:
+        _append_log(log_path, result)
     print(json.dumps(result))
     # exit 0 only on likely aurora → shell/cron can act on it
     return 0 if result["verdict"] in ("aurora", "dark_green") else 1
