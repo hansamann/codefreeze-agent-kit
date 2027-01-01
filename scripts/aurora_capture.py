@@ -40,6 +40,9 @@ CHROMA_STRONG    = 25          # p95 colour excess that means "aurora is here"
 CHROMA_WEAK      = 5           # faint colour worth a human/vision second look
 BRIGHT_MIN       = 6.0         # median luminance below this is an unlit frame
 MOONLIT_MAX      = 60.0        # above this, sky is moonlit/clouded, not aurora-dark
+CONFIRM_FRAMES   = 1           # captures per run; 2 = two frames must AGREE before firing
+CONFIRM_INTERVAL_S = 8         # gap between them (--interval)
+FIRING_VERDICTS  = ("aurora", "dark_green")
 # GREEN_RATIO_MIN is gone: channel means are reported as green_ratio for
 # readability but no longer drive the verdict (see analyze()).
 # ---------------------------------------------------------------------------
@@ -269,6 +272,21 @@ def analyze(path):
             "green_p95": gx95, "magenta_p95": mx95, "chroma": chroma,
             "verdict": verdict}
 
+def apply_thresholds(override):
+    """Install a --thresholds override for this process. -> dict, or None.
+
+    Returns the effective set in the JSON field names, so a dry-run log line
+    always carries the thresholds that produced its verdict — otherwise an
+    experiment's rows are indistinguishable from production rows.
+    """
+    global CHROMA_STRONG, CHROMA_WEAK, BRIGHT_MIN, MOONLIT_MAX
+    if not override:
+        return None
+    CHROMA_STRONG, CHROMA_WEAK, BRIGHT_MIN, MOONLIT_MAX = override
+    return {"chroma_strong": CHROMA_STRONG, "chroma_weak": CHROMA_WEAK,
+            "bright_min": BRIGHT_MIN, "moonlit_max": MOONLIT_MAX}
+
+
 def ground_truth(name):
     """Expected verdicts from a filename prefix; None when unlabeled.
 
@@ -326,6 +344,42 @@ def analyze_dir(directory):
     return 1 if fails else 0
 
 
+def _sibling(path, index):
+    """sky.jpg -> sky.2.jpg, so a confirmation frame cannot overwrite the first."""
+    p = Path(path)
+    return str(p.with_name(f"{p.stem}.{index}{p.suffix}"))
+
+
+def combine_rounds(rounds, confirm, interval_s):
+    """Merge this run's per-frame results into one verdict. -> (result, fired)
+
+    confirm == 1 keeps the old single-frame behaviour and schema exactly.
+
+    confirm > 1 makes the run fire only when EVERY frame fired. The aurora
+    moves on a minutes timescale; a lamp flare, a passing headlight, a snow
+    gust or one frame of sensor noise touches one frame only. Requiring
+    agreement is the cheapest temporal filter there is — no thresholds move,
+    and a run that disagrees reports verdict "unconfirmed" so a log or a cron
+    agent can tell "one odd frame" from "a quiet sky".
+    """
+    first = dict(rounds[0])
+    if confirm <= 1:
+        return first, first["verdict"] in FIRING_VERDICTS
+    fired = len(rounds) == confirm and all(r["verdict"] in FIRING_VERDICTS for r in rounds)
+    if not fired and first["verdict"] in FIRING_VERDICTS:
+        first["verdict"] = "unconfirmed"
+    first["confirm"] = {
+        "required": confirm,
+        "captured": len(rounds),
+        "interval_s": interval_s,
+        "fired": fired,
+        "verdicts": [r["verdict"] for r in rounds],
+        "chroma": [r["chroma"] for r in rounds],
+        "images": [r["image"] for r in rounds],
+    }
+    return first, fired
+
+
 def main():
     argv = list(sys.argv[1:])
     log_path = None
@@ -336,6 +390,54 @@ def main():
             return 2
         log_path = argv[i + 1]
         del argv[i:i + 2]
+
+    # Confirm/interval: a bad value is an error, never a silent default — a run
+    # that quietly forgets its confirmation is a run that alerts on one frame.
+    confirm, interval = CONFIRM_FRAMES, CONFIRM_INTERVAL_S
+    for flag in ("--confirm", "--interval"):
+        if flag in argv:
+            i = argv.index(flag)
+            if i + 1 >= len(argv):
+                print(json.dumps({"error": f"{flag} needs a value"}))
+                return 2
+            try:
+                value = int(argv[i + 1])
+            except ValueError:
+                print(json.dumps({"error": f"{flag} needs an integer, got {argv[i + 1]!r}"}))
+                return 2
+            if flag == "--confirm":
+                if value < 1:
+                    print(json.dumps({"error": "--confirm must be >= 1"}))
+                    return 2
+                confirm = value
+            else:
+                if value < 0:
+                    print(json.dumps({"error": "--interval must be >= 0"}))
+                    return 2
+                interval = value
+            del argv[i:i + 2]
+
+    # Live A/B on one camera: --thresholds "strong,weak,bright,moonlit" scores
+    # THIS run with other thresholds, so a candidate set can be judged against
+    # the real sky without editing the file (aurora_tune.py does the same thing
+    # offline, this only saves a round trip). The override is echoed in the
+    # JSON so a log line always says which thresholds produced its verdict.
+    threshold_override = None
+    if "--thresholds" in argv:
+        i = argv.index("--thresholds")
+        if i + 1 >= len(argv):
+            print(json.dumps({"error": "--thresholds needs 'strong,weak,bright,moonlit'"}))
+            return 2
+        try:
+            parts = [float(x) for x in argv[i + 1].split(",")]
+        except ValueError:
+            print(json.dumps({"error": "--thresholds needs four numbers"}))
+            return 2
+        if len(parts) != 4:
+            print(json.dumps({"error": "--thresholds needs four numbers: strong,weak,bright,moonlit"}))
+            return 2
+        del argv[i:i + 2]
+        threshold_override = parts
 
     # Offline modes: score saved frames instead of capturing. This is how
     # the detector gets worked on without arming the camera or any alert.
@@ -373,27 +475,40 @@ def main():
         out = argv[argv.index("--out") + 1]
     Path(out).parent.mkdir(parents=True, exist_ok=True)
 
-    kind, tool_or_dev = detect_camera()
-    if not kind:
-        print(json.dumps({"error": "no camera found"}))
-        return 2
-    try:
-        if kind == "csi":
-            capture_csi(tool_or_dev, out)
-        else:
-            capture_usb(tool_or_dev, out)
-    except Exception as e:
-        print(json.dumps({"error": f"capture failed: {e}"}))
-        return 3
+    rounds = []
+    active_thresholds = apply_thresholds(threshold_override)
+    for n in range(confirm):
+        path = out if n == 0 else _sibling(out, n + 1)
+        kind, tool_or_dev = detect_camera()
+        if not kind:
+            print(json.dumps({"error": "no camera found"}))
+            return 2
+        try:
+            if kind == "csi":
+                capture_csi(tool_or_dev, path)
+            else:
+                capture_usb(tool_or_dev, path)
+        except Exception as e:
+            print(json.dumps({"error": f"capture failed: {e}"}))
+            return 3
 
-    result = analyze(out)
-    result.update({"camera": kind, "device": tool_or_dev, "image": out,
-                   "captured_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+        r = analyze(path)
+        r.update({"camera": kind, "device": tool_or_dev, "image": path,
+                  "captured_at": time.strftime("%Y-%m-%dT%H:%M:%S%z")})
+        rounds.append(r)
+        if r["verdict"] not in FIRING_VERDICTS:
+            break                      # a quiet frame needs no confirmation
+        if n + 1 < confirm:
+            time.sleep(interval)
+
+    result, fired = combine_rounds(rounds, confirm, interval)
+    if active_thresholds:
+        result["thresholds"] = active_thresholds
     if log_path:
         _append_log(log_path, result)
     print(json.dumps(result))
-    # exit 0 only on likely aurora → shell/cron can act on it
-    return 0 if result["verdict"] in ("aurora", "dark_green") else 1
+    # exit 0 only on likely aurora (confirmed, when --confirm > 1)
+    return 0 if fired else 1
 
 if __name__ == "__main__":
     sys.exit(main())

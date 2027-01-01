@@ -106,6 +106,43 @@ edit the four constants → `aurora_selftest.py` → resume the watcher. The tun
 prints false alerts and misses separately on purpose: a false alert costs a
 message in the room, a miss costs the display, and only you can price them.
 
+To try a candidate set on the real sky before editing anything:
+
+```bash
+python3 scripts/aurora_capture.py --out ~/aurora-dev/ab.jpg --confirm 2 \
+        --thresholds "20,4,6,60"
+```
+
+`--thresholds strong,weak,bright,moonlit` scores that one run with the given
+numbers and echoes them in the JSON as `thresholds`, so an experiment's log
+line is never mistaken for production.
+
+## Two-frame confirmation (the cheap anti-spam filter)
+
+`--confirm N` (with `--interval SECONDS`) takes N frames per run and fires only
+when **every** frame fires. Aurora moves over minutes; a lamp flare, a passing
+headlight, a snow gust or one frame of sensor noise touches a single frame. So
+this filters the one-frame false positive without touching any threshold:
+
+```bash
+python3 scripts/aurora_capture.py --confirm 2 --interval 8
+```
+
+Behaviour worth knowing:
+
+- The first quiet frame ends the run immediately — no second capture, no sleep.
+- Disagreement reports verdict `unconfirmed` (not `aurora`), so the log and the
+  cron agent can both tell "one odd frame" from "a quiet sky".
+- The JSON gains a `confirm` block: `fired`, `verdicts`, `chroma`, `images`.
+  With `--confirm 1` (the default) the output and schema are unchanged.
+- Cost is one extra capture and one extra ffmpeg analysis per firing run.
+
+The watcher uses `--confirm 2 --interval 8`, and the vision check looks at the
+last image in `confirm.images`. The logic has its own regression cases in
+`aurora_selftest.py` (agreement, disagreement, early exit), because a broken
+confirmation that reports "fired" too easily is exactly the bug that spams the
+room.
+
 ## Proving the detector still works
 
 ```bash

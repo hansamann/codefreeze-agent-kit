@@ -130,6 +130,37 @@ def real_frames(directory):
     return out
 
 
+def confirmation_checks(ac):
+    """Pure-logic checks for the two-frame confirmation (no camera involved).
+
+    The confirmation is what stops one odd frame — a lamp flare, a headlight,
+    sensor noise — from reaching tier 2, so it gets its own regression guard
+    rather than riding on the frame suite.
+    """
+    def frame(verdict, chroma=30, image="f.jpg"):
+        return {"verdict": verdict, "chroma": chroma, "image": image}
+
+    cases = [
+        # (name, rounds, confirm, expect_fired, expect_verdict)
+        ("single quiet frame", [frame("dark")], 1, False, "dark"),
+        ("single firing frame", [frame("aurora")], 1, True, "aurora"),
+        ("two frames agree (aurora)", [frame("aurora"), frame("aurora")], 2, True, "aurora"),
+        ("two frames agree (faint)", [frame("dark_green"), frame("dark_green")], 2, True, "dark_green"),
+        ("one frame only, second quiet", [frame("aurora"), frame("dark")], 2, False, "unconfirmed"),
+        ("lamp flare then dark", [frame("dark_green"), frame("too_bright")], 2, False, "unconfirmed"),
+        ("still quiet on first frame", [frame("dark")], 2, False, "dark"),
+    ]
+    out = []
+    for name, rounds, confirm, want_fired, want_verdict in cases:
+        result, fired = ac.combine_rounds(rounds, confirm, 8)
+        ok = (fired == want_fired and result["verdict"] == want_verdict)
+        # a single-frame run must not grow a "confirm" block: old schema
+        if confirm == 1 and "confirm" in result:
+            ok = False
+        out.append((name, ok, f"fired={fired} verdict={result['verdict']}"))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--dir", help="directory of real frames, prefixed aurora-/dark-/toobright-")
@@ -172,7 +203,17 @@ def main():
                   f"{verdict:<11} {exp:<12} {ok}")
 
         print("-" * 92)
-        print(f"{len(cases) - fails}/{len(cases)} as expected"
+
+        conf = confirmation_checks(ac)
+        conf_fails = sum(0 if ok else 1 for _n, ok, _d in conf)
+        print("two-frame confirmation (--confirm N, logic only):")
+        for name, ok, detail in conf:
+            print(f"  {name:34} {'PASS' if ok else 'FAIL':<5} {detail}")
+        print("-" * 92)
+
+        fails += conf_fails
+        total = len(cases) + len(conf)
+        print(f"{total - fails}/{total} as expected"
               + (f" — {fails} MISMATCH" if fails else ""))
         if args.show:
             print(f"frames kept in {tmp}")
