@@ -1,64 +1,64 @@
 ---
 name: pi-health-check
-description: Use when asked for a Pi health check or status.
+description: "Use when I ask for a Pi health check or system status."
 version: 1.0.0
-author: codefreez (Hermes agent)
+author: Hermes Agent + hansamann
 license: MIT
+platforms: [linux]
 metadata:
   hermes:
-    tags: [pi, health, system-status, ops]
-    related_skills: []
+    tags: [raspberry-pi, health, disk, temperature, cron, headless]
 ---
 
 # Pi Health Check
 
-One-screen health check for the Raspberry Pi 5 running Hermes headless (works on any
-Linux box; Pi-only values degrade gracefully).
+One-shot status of this Raspberry Pi: identity, uptime, thermal state, power
+throttling, disk headroom and whether the scheduled jobs survive.
 
 ## When to use
 
-- "Pi health check", "system status", "how is the Pi doing", "check the box"
-- First thing after the Pi boots headless on new WiFi (e.g. arriving at Kiilopää)
-- Before a demo, and after any reboot or power cut
+- "Check the Pi", "is the Pi healthy", "status", or after any reboot.
+- First thing after arriving somewhere the Pi has been offline (conference,
+  new Wi-Fi, cold cabin) — before trusting any cron job to have run.
+- Before/after a heavy job (Ollama load, long capture loop) when heat or disk
+  is the suspected cause.
 
-## Steps (run as one batch, then summarise)
+## Run these, in one batch
 
 ```bash
-hostname; uptime -p 2>/dev/null || uptime
-vcgencmd measure_temp 2>/dev/null || awk '{printf "%.1f C", $1/1000}' /sys/class/thermal/thermal_zone0/temp 2>/dev/null || echo "temp n/a"
-cat /sys/class/hwmon/hwmon*/fan1_input 2>/dev/null | head -1 || echo "fan n/a"
-df -h / | tail -1; df -h /opt/data 2>/dev/null | tail -1
-hermes cron list 2>/dev/null | head -20 || cat ~/.hermes/cron/jobs.json 2>/dev/null | head -20
-systemctl --user is-active hermes 2>/dev/null || (pgrep -f "hermes gateway" >/dev/null && echo "gateway running (no systemd unit)")
-ollama ps 2>/dev/null | tail -2 || true
+hostname; uptime -p; date
+vcgencmd measure_temp
+tm=$(vcgencmd measure_temp | tr -dc '0-9.'); awk -v t="$tm" 'BEGIN{if(t>=75)print "WARN: hot",t"C"; else print "ok:",t"C"}'
+vcgencmd get_throttled
 ```
 
-## Output format — 6 short lines, nothing else
-
-```
-Host: <hostname> · up <uptime>
-Temp: <temp> °C · fan <rpm> RPM     (fan 0 RPM is normal below ~50 °C)
-Disk: / <used/free>% · /opt/data <used/free>%   (skip line if path absent)
-Crons: <n> jobs — <name1>, <name2>, …
-Gateway: <active|inactive|running>
-Models: <loaded model(s) or 'none'>
+```bash
+df -h / | tail -1
+df -h --output=target,pcent,avail 2>/dev/null | awk 'NR>1 && $2+0>=80 {print "WARN mount",$0}'
 ```
 
-Then ONE flag line only if something is wrong: temp > 75 °C, disk < 10 % free, gateway
-inactive, or a cron job in error state.
+```bash
+hermes cron list
+```
 
-## Pitfalls
+## Judge it
 
-- `vcgencmd` exists only on Raspberry Pi — always fall back to the thermal zone file.
-- **Fan 0 RPM at idle is correct**, not a fault: the Pi 5 curve starts around 50 °C. Only
-alarm if temp > 75 °C and RPM stays 0.
-- `/opt/data` is the *hosted* Hermes path; on the Pi it's `/home/<user>/.hermes`. Skip
-the line when the path does not exist rather than inventing numbers.
-- Keep it to 6 lines. This skill's job is a glance, not a report — the agent's own Day 9
-tip: instructions, not essays.
+- **Temperature**: under 70 C fine; 75–80 C is where a Pi 5 starts throttling.
+- **`get_throttled`**: `throttled=0x0` is clean. Anything non-zero means
+  under-voltage or a past throttle event — read the hex, do not just repeat it.
+  On the Lapland trip this is the number that catches a bad power supply.
+- **Disk**: report free space on `/`. Warn at 80% used; at 90% say plainly that
+  captures, models and `/var/log` need clearing before it fills.
+- **Cron**: an empty list is a finding, not a non-answer — say so.
 
-## Notes
+## Report
 
-- Disk matters double on SD cards: below ~10 % free, writes slow down badly and SQLite
-  (Hermes state) gets cranky. The SSD migration removes that cliff.
-- If gateway is inactive, try `systemctl --user start hermes` and re-check once.
+Four short lines: host + uptime + time, temperature (with judgement), disk free,
+and the count of cron jobs with their names. Flag WARN items first. No essays,
+no restating the commands.
+
+## Not this host's paths
+
+`/opt/data` does not exist on this Pi — root is the SD card. If a data mount
+appears later (USB SSD migration, `docs/pi-storage-migration.md`), add it to the
+`df` line rather than hardcoding a path that may be absent.
