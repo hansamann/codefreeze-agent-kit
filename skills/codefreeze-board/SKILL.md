@@ -20,21 +20,28 @@ metadata:
 
 ## Source of truth
 
-```bash
-curl -s "https://board.codefreeze.fi/api/conference/codefreeze-2027/sessions"
+Fetch this URL **with the web tool** — you have no terminal, so `curl` and shell
+anything are unavailable to you:
+
+```
+https://board.codefreeze.fi/api/conference/codefreeze-2027/sessions
 ```
 
-Returns `{"sessions": [...]}`; each item has `title`, `day` (`d-jan09` … `d-jan17`),
+It is public and needs no authentication. The response is JSON, `{"sessions": [...]}`;
+each item has `title`, `day` (`d-jan09` … `d-jan17`),
 `time` (`HH:MM` in Helsinki), `length` (minutes), `location` (`loc-main-hall`,
 `loc-ekin-kammi`, `loc-outdoors`, or `null`/`loc-none`), `categories`, `interestCount`.
+
+If the fetch fails or returns something that is not the sessions JSON, say the board is
+unreachable. Do not answer from memory of an earlier fetch.
 
 Times/locations may be `null` for unscheduled *Ideas* (no day yet) — call those "ideas,
 not yet scheduled".
 
 ## How to answer
 
-1. Fetch. Filter by the day asked (map "Saturday" → `d-jan09`; the conference opens
-   Sat 9 Jan and closes Sat 16 Jan; `d-jan17` is departure day).
+1. Fetch with the web tool. Filter by the day asked (map "Saturday" → `d-jan09`; the
+   conference opens Sat 9 Jan and closes Sat 16 Jan; `d-jan17` is departure day).
 2. Sort by `time`; render as a compact list: `07:45 Morning Dip — Outdoors, 5 min`.
 3. Mention `interestCount` only when it is ≥ 2, as ""3 interested"".
 4. If a day is empty, say so plainly.
