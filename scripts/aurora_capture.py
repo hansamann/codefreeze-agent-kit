@@ -14,8 +14,10 @@ the aurora?" before alerting Telegram.
 Usage:
     python3 aurora_capture.py [--out /home/pi/aurora/sky.jpg]
 
-Deps: python3-pil (Pillow); fswebcam + v4l2-utils for USB cams
-      (sudo apt install python3-pil fswebcam v4l2-utils)
+Deps: ffmpeg (USB capture + pixel scoring); v4l2-utils for USB exposure
+      control (sudo apt install ffmpeg v4l2-utils).
+      fswebcam works instead of ffmpeg for USB capture, Pillow instead of
+      ffmpeg for scoring — both are fallbacks, not requirements.
 CSI cams need rpicam-still (preinstalled on Raspberry Pi OS).
 """
 
