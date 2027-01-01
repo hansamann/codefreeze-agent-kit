@@ -66,7 +66,7 @@
         <div class="pulse-dot"></div>
         <h1>Aurora Watch — Detection Pipeline</h1>
       </div>
-      <p class="subtitle">CodeFreeze 2027 · Kiilopää 68.42 N 27.41 E · deterministic scorer, two-frame confirmation, one vision look before anything is posted</p>
+      <p class="subtitle">CodeFreeze 2027 · Kiilopää 68.42 N 27.41 E · space-weather veto first, then deterministic scorer with two-frame confirmation, then one vision look before anything is posted</p>
     </div>
 
     <div class="diagram-container">
@@ -103,14 +103,15 @@
         <line x1="790" y1="158" x2="834" y2="158" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <text x="812" y="151" fill="#94a3b8" font-size="7" text-anchor="middle">chroma</text>
 
-        <!-- band A -> band B wrap connector -->
-        <path d="M 976 200 L 976 236 Q 976 248 964 248 L 206 248 Q 194 248 194 260 L 194 298"
+        <!-- band A -> band B wrap connector: verdict ladder -> vision check -->
+        <path d="M 976 200 L 976 236 Q 976 248 964 248 L 554 248 Q 542 248 542 260 L 542 298"
               fill="none" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <text x="580" y="243" fill="#fbbf24" font-size="8" text-anchor="middle">fires only when every frame in the confirm loop fired</text>
 
-        <!-- band B internal -->
-        <line x1="346" y1="342" x2="390" y2="342" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrowhead)"/>
-        <text x="368" y="335" fill="#94a3b8" font-size="7" text-anchor="middle">agree</text>
+        <!-- band B -> band A: the gate runs FIRST, before any capture -->
+        <path d="M 194 300 L 194 262" fill="none" stroke="#fbbf24" stroke-width="1.5" marker-end="url(#arrowhead)"/>
+        <text x="202" y="272" fill="#fbbf24" font-size="7">runs first · plausible → tier 1 fires</text>
+        <text x="202" y="283" fill="#fbbf24" font-size="7">exit 1 ⇒ [SILENT], camera untouched</text>
 
         <line x1="694" y1="342" x2="738" y2="342" stroke="#fb7185" stroke-width="1.5" marker-end="url(#arrowhead)"/>
         <text x="716" y="335" fill="#94a3b8" font-size="7" text-anchor="middle">real</text>
@@ -198,7 +199,7 @@
         <text x="194" y="324" fill="white" font-size="11" font-weight="600" text-anchor="middle">TIER 1.5 · space-weather gate</text>
         <text x="194" y="342" fill="#94a3b8" font-size="8" text-anchor="middle">NOAA SWPC Kp forecast + OVATION grid</text>
         <text x="194" y="356" fill="#94a3b8" font-size="8" text-anchor="middle">plausible = prob ≥ 10% OR Kp peak ≥ 3.2</text>
-        <text x="194" y="372" fill="#fbbf24" font-size="7" text-anchor="middle">a veto, never a detector · no key, no account</text>
+        <text x="194" y="372" fill="#fbbf24" font-size="7" text-anchor="middle">runs first, before any capture · a veto, never a detector</text>
 
         <!-- B2 vision -->
         <rect x="392" y="300" width="300" height="84" rx="6" fill="#0f172a" stroke="none"/>

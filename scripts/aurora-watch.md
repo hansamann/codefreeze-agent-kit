@@ -9,17 +9,25 @@ crontab entry (no agent involved, script-only).
 Paste this into the Pi agent's Telegram or Matrix chat:
 
 > Create a cron job called "aurora watch": run every 10 minutes between 20:00 and
-> 02:00 (Europe/Helsinki). Each run: execute
-> `python3 $HOME/codefreeze-agent-kit/scripts/aurora_capture.py`.
-> If the exit code is 0, look at the captured image and decide whether it is really
-> the aurora (not clouds lit by lamps or sensor noise). If yes, send me the image plus
-> "AURORA OVER KIILOPÄÄ — look north". Otherwise reply with just "no aurora".
+> 02:00 (Europe/Helsinki). Each run, in this order:
+> 1. Space-weather gate: `python3 $HOME/codefreeze-agent-kit/scripts/aurora_spaceweather.py --json`.
+>    If it exits 1 or errors, output exactly [SILENT] and stop — the camera never fires.
+> 2. Camera screen, confirmed: `python3 $HOME/codefreeze-agent-kit/scripts/aurora_capture.py --confirm 2 --interval 8`.
+>    Two frames 8 s apart; exits 0 only when BOTH fired. If it exits 1 or `confirm.fired`
+>    is false, output exactly [SILENT] and stop.
+> 3. Vision check: look at the last image in `confirm.images` and decide whether it is
+>    really the aurora (not clouds lit by lamps, sensor noise or snow glow). If not,
+>    output exactly [SILENT] and stop.
+> 4. If real: send me the image plus "AURORA OVER KIILOPÄÄ — look north".
+> Silence is the default — never reply "no aurora" or a status report.
 > Deliver to my Telegram.
 
 What you get:
 
-- **Tier 1 (script, every 10 min)**: cheap green-dominance + brightness screen. Fires
-  only at night, exits 0 only on a *possible* aurora.
+- **Tier 1.5 (script, runs FIRST)**: space-weather veto (NOAA Kp + OVATION) — on an
+  implausible night the run ends before a single capture.
+- **Tier 1 (script)**: chroma-percentile screen with two-frame confirmation. Exits 0
+  only on a *possible* aurora that two frames agree on.
 - **Tier 2 (the agent, on demand)**: when tier 1 fires, the agent looks at the actual
   image with a vision model and rejects clouds, lamp glow and sensor noise.
 - **Delivery**: only real aurora reaches your phone — the agent stays silent otherwise,

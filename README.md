@@ -10,16 +10,17 @@ Two automated watchers, one manual move between them, and a bench of tools to pr
  session board (public API)                night sky over Kiilopää
          |                                          |
          v                                          v
- codefreeze_board_watch.py                  aurora_capture.py
- (hourly cron: new sessions, moves,        (chroma-p95 score +
-  interest jumps -> chat digest)            two-frame confirmation)
+ codefreeze_board_watch.py       aurora_spaceweather.py gate, runs FIRST
+ (hourly cron: new sessions, moves,   (NOAA Kp + OVATION plausible?
+  interest jumps -> chat digest)      no -> [SILENT], camera untouched)
+         |                                          |
+         |                                          v
+         |                            aurora_capture.py --confirm 2
+         |                            (chroma-p95 score, two frames
+         |                             8 s apart must agree)
          |                                          |
          |                                          v
          |                             agent's vision model double-check
-         |                                          |
-         |                                          v
-         |                             aurora_spaceweather.py gate
-         |                             (NOAA Kp + OVATION plausible?)
          |                                          |
          v                                          v
     board changes in chat                 Matrix / Telegram aurora alert
@@ -51,7 +52,7 @@ Three tiers of running an agent, all in use for this conference:
 | `scripts/aurora_log.py` | Summary of the dry-run log (`--log` JSON lines): per-night verdict tally, chroma/luminance spread, and the frames that came closest to firing — the raw material for the next threshold change |
 | `scripts/fetch_test_frames.sh` | Fetches those real photographs from Wikimedia Commons (1280 px) and writes `ATTRIBUTION.md` beside them, so the photos stay out of the repo but the test stays reproducible: `scripts/fetch_test_frames.sh --dir ~/aurora-test/frames --test` downloads and runs the suite in one go |
 | `scripts/aurora_spaceweather.py` | Space-weather cross-check (NOAA SWPC Kp forecast + OVATION probability at the venue). Exit 0 when aurora is plausible — gate alerts on camera **and** this |
-| `scripts/aurora-watch.md` | The ready-made watcher cron: exact agent prompt (tier 1 script → tier 2 vision check → tier 1.5 space-weather gate → Telegram), plain-crontab fallback, and a threshold-tuning table |
+| `scripts/aurora-watch.md` | The ready-made watcher cron: exact agent prompt (space-weather gate first → tier 1 script with two-frame confirm → tier 2 vision check → Telegram), plain-crontab fallback, and a threshold-tuning table |
 | `scripts/csi_preflight.py` | Camera changeover runner for the move from the USB webcam to the Pi camera: confirms the module is really seen (a numbered `--list-cameras` row, not its exit code), reports which branch `detect_camera` would pick, captures and measures a frame for real signal, and checks `SKY_FRACTION` against the new framing. `--simulate` puts a stub `rpicam-still` on PATH and proves the whole CSI path with no hardware attached |
 | `skills/codefreeze-board/` | Installable Hermes skill: same board digest, fetched through the agent's web tool instead of curl |
 | `skills/pi-health-check/` | Installable Hermes skill: disk, temperature and cron health check for a headless Pi |
