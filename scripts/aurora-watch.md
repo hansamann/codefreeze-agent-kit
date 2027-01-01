@@ -181,3 +181,40 @@ The defaults were calibrated on 8 synthetic frames and 5 real aurora photographs
 (15/15 in the selftest as shipped). Photographs are tone-mapped and your camera
 frame is not, so treat them as a starting point, not a calibration — log the JSON
 nightly for a week and set thresholds from what you actually saw.
+
+## Switching to the Pi camera (CSI) before the trip
+
+The ribbon cable arrives in the next days; the plan is to move off the USB C930e
+onto the Pi camera module before flying to Finland. Nothing needs editing for the
+switch — and that is the trap, so treat it as a deliberate changeover:
+
+`detect_camera()` prefers CSI whenever `rpicam-still --list-cameras` prints a real
+camera row, so attaching the module silently flips the capture path, the exposure
+model and the framing all at once:
+
+| | USB C930e (today) | CSI module |
+|---|---|---|
+| Exposure | 624 units ≈ 62 ms at 5 fps (clamped by frame interval) | 3 s shutter, gain 8 |
+| White balance | camera auto | fixed `--awbgains 1,1` so AWB cannot cancel the green |
+| Denoise | camera default | off — we want raw signal |
+| Field of view | 90° class webcam | whatever the module's lens is |
+
+Checklist for the changeover:
+
+1. Attach, then confirm the module is really seen: `rpicam-still --list-cameras`
+   must print a numbered camera row (with nothing attached it prints
+   "No cameras available!" and still exits 0), and a test capture must land.
+2. Confirm the script took the CSI branch — the JSON now carries
+   `"camera": "csi"` instead of `"camera": "usb"`.
+3. Re-aim and re-frame: different lens, different field of view. Re-check
+   `SKY_FRACTION` against the new framing rather than inheriting 0.66.
+4. Run one dry-run night on the new sensor, then `aurora_log.py --near`.
+5. Re-derive the four thresholds with `aurora_tune.py` — do not assume the C930e
+   numbers transfer in either direction. More exposure means a lower noise floor
+   *and* stronger real signal; only your own frames say where the boundary sits.
+6. `aurora_selftest.py` must stay 15/15 before any edit ships. It proves the code,
+   not the sensor: the fixtures are synthetic plus other people's photographs.
+7. Promote a labelled frame from the new camera (`aurora-*` / `noaurora-*`) into
+   `~/aurora-test/frames` — that is the fixture that actually carries the sensor.
+8. Only then resume the room-facing watcher.
+
