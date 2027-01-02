@@ -15,10 +15,17 @@ if I don't come back on time.*
    winter/ski tracks, lean-to shelters (laavu), open wilderness huts (autiotupa), campfire sites,
    park boundaries, snowmobile routes. Use it to choose a line and to place bail-out points — it
    is a viewing/planning service, not a drawing tool.
-2. **Draw the track and export the GPX in a tool that exports**: Polkuopas (free, Finnish),
-   Karttaselain, or Komoot/Outdooractive. Then attach the GPX — the file is the deliverable, not
-   the tool that made it. (Retkikartta itself is not a reliable GPX export path; treat any export
-   button there as a bonus, not the plan.)
+2. **Get the GPX** — three verified paths, in order of effort:
+   - **Official trail, one click**: `luontoon.fi` → the trail page → **Download GPX** (EN site;
+     e.g. "Latu Kiilopää–Rautulampi" 23 km → clean GPX 1.1).
+   - **Your own line, drawn in retkikartta**: Map tools → **Measure distance** → click the
+     waypoints → **double-click to finish** → the **GPX** button becomes active → download
+     `measurement.gpx`. The "Add your own markings" tool has **no** export; only the measure tool
+     does. Freehand, not snapped to trails.
+   - **The whole official latu network, scripted**: the retkikartta API search with
+     `categories=99201,99202,99203` and a UKK bbox, then
+     `/downloads/gpx/routes/<feature_id>?lang=fi` per route.
+   Full details, incl. the endpoint pattern and the dead-host trap: `docs/finnish-map-and-gpx.md`.
 3. Record in the plan: **distance, expected duration, ascent, start point, bail-out points**
    (a hut, a road crossing, a groomed track), and the **turn-around time**.
 4. Keep one *shorter* variant for bad weather — whiteout days are common in January.
