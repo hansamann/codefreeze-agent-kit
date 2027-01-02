@@ -60,6 +60,31 @@ and SOS matter, so one rental covers link and safety.
 - If someone who stayed behind doesn't see an update by return time + 30 min, the first call
   is **112**, with the route GPX and last known position.
 
+### What a last known position is worth
+
+A phone-based link dies in the valleys — but it dies *informatively*. Search and rescue works
+from three inputs, and they are exactly what this card provides:
+
+| Input | Comes from |
+|---|---|
+| **Last known position (LKP)** | the last live-track ping |
+| **Planned route** | the attached GPX |
+| **Overdue time** | the return time in the description |
+
+Together they define a **search box**: rescuers search from where the signal stopped, along the
+intended corridor, at the expected pace. A one-hour-old ping is worth enormously more than none —
+it is a starting anchor, not a fix. What it cannot tell them is where you are *now*, which is why
+the third input matters as much as the first two.
+
+Two habits that upgrade the LKP:
+
+1. **Make breadcrumbs deliberate.** A passive LKP is wherever the last tower saw you; a
+   checkpoint message from a named top at a stated time is a *chosen* position at a known place.
+2. **SMS queues itself.** Compose the checkpoint message even in a dead zone — it sits in the
+   outbox and sends at the next tower, turning "no signal" into "delayed location report", which
+   is precisely what a search team wants. (Airplane mode is the one exception: turn the radio
+   back on at the top.)
+
 ## 4. Checkpoint discipline
 
 Anchors that need no technology:
