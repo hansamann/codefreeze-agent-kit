@@ -57,6 +57,10 @@ Three tiers of running an agent, all in use for this conference:
 | `skills/codefreeze-board/` | Installable Hermes skill: same board digest, fetched through the agent's web tool instead of curl |
 | `skills/pi-health-check/` | Installable Hermes skill: disk, temperature and cron health check for a headless Pi |
 | `docs/aurora-pipeline.html` (+ `.png`) | The aurora detection pipeline as a diagram — visual companion to `scripts/aurora-watch.md` |
+| `profiles/public-teammate/` | A read-only Codefreeze concierge profile: `platform_toolsets` whitelist (web/vision/memory/todo/skills), `agent.disabled_toolsets` belt-and-braces, persona + board skill |
+| `scripts/install-public-teammate.sh` | One-command deploy of that profile on the Pi (create profile, copy config/SOUL/skill, print the .env checklist) |
+| `docs/public-teammate-profile.md` | Why a second profile, the two tool locks, deploy steps and the acceptance test (incl. prompt-injection refusals) |
+| `docs/backcountry-session-plan.md` | Convention for every skiing/outdoor card: plan the route in retkikartta.fi, attach full + short GPX, LiveTrack vs MapShare decision, checkpoint/return-time protocol, card template |
 | `docs/pi5-hermes-headless-guide.md` | From SD card to headless Hermes on a Pi 5 (aarch64, Tier 1): prep-before-arrival, install, Telegram/Matrix direct, Ollama, the Pi coding agent, aurora watcher, conference checklist |
 | `docs/pi-storage-migration.md` | Runbook for moving the running Pi install from SD card to a USB SSD (RAIDSONIC enclosure + 128 GB NVMe): clone, boot order, expand, TRIM, verification, rollback |
 | `docs/get-online-in-finland.md` | Day-1 connectivity runbook for the trip: room LAN port first (zero config, eth0 is DHCP autoconnect), else direct laptop⇄Pi cable + `ssh hansamann@codefreeze.local` to configure WiFi, else TV console via `nmtui`; captive-portal workaround and post-connect verification |
