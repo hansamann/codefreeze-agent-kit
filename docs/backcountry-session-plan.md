@@ -11,10 +11,14 @@ if I don't come back on time.*
 
 ## 1. Plan the route (once per session, ~20 min)
 
-1. Open **retkikartta.fi** (Metsähallitus — the official Finnish outdoors map). Winter layers,
-   maintenance status, huts and laavus are all there.
-2. Draw the track. Save it. Export **GPX** (if the export is fiddly, trace the same line in
-   Komoot or Outdooractive and export there — the GPX is the deliverable, not the tool).
+1. **`retkikartta.fi`** (Metsähallitus) is the reference for *what exists*: official trails,
+   winter/ski tracks, lean-to shelters (laavu), open wilderness huts (autiotupa), campfire sites,
+   park boundaries, snowmobile routes. Use it to choose a line and to place bail-out points — it
+   is a viewing/planning service, not a drawing tool.
+2. **Draw the track and export the GPX in a tool that exports**: Polkuopas (free, Finnish),
+   Karttaselain, or Komoot/Outdooractive. Then attach the GPX — the file is the deliverable, not
+   the tool that made it. (Retkikartta itself is not a reliable GPX export path; treat any export
+   button there as a bonus, not the plan.)
 3. Record in the plan: **distance, expected duration, ascent, start point, bail-out points**
    (a hut, a road crossing, a groomed track), and the **turn-around time**.
 4. Keep one *shorter* variant for bad weather — whiteout days are common in January.
